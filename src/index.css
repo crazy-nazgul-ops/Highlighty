@@ -329,7 +329,7 @@ button[aria-pressed="true"] {
 
 .gutter {
   position: relative;
-  width: 270px;
+  width: 300px;
   flex: none;
 }
 
@@ -377,6 +377,35 @@ button[aria-pressed="true"] {
   color: #8d3b32;
   padding: 0;
   font-size: 12px;
+}
+
+.bubble-quote {
+  margin: 0 0 8px;
+  padding: 6px 8px 7px;
+  background: #f4efe6;
+  border-radius: 6px;
+  font-family: "Palatino Linotype", Palatino, "Iowan Old Style", Georgia, serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #2c261f;
+}
+
+.bubble-kicker {
+  display: block;
+  margin-bottom: 3px;
+  color: #6f675e;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.bubble-quote .ctx { color: #8a8176; }
+
+.bubble-quote mark {
+  padding: 0 1px;
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .bubble textarea {

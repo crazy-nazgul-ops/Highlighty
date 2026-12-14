@@ -186,7 +186,7 @@ export function LayerPanel({
                 <button
                   type="button"
                   className="export-layer"
-                  aria-label={`Export excerpts from ${layer.name}`}
+                  aria-label={`Export excerpts, context, and comments from ${layer.name}`}
                   onClick={() => onExport(layer.id)}
                 >
                   Export
@@ -221,7 +221,7 @@ export function LayerPanel({
         <p>
           {painting
             ? `Painting with ${painting.name}. Double-click a word or drag across text to highlight it. Do the same on text that already has this layer to remove it.`
-            : 'Turn on Paint to highlight by selecting. Ctrl+Shift+H still applies the armed layer, and applying it again removes only that layer.'}
+            : 'Turn on Paint to highlight by selecting. Ctrl+Shift+H still applies the armed layer, and applying it again removes only that layer. Comment highlight notes that whole passage; export includes the note and nearby context.'}
         </p>
       </div>
     </aside>

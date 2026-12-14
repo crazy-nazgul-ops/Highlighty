@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditor } from '@tiptap/react'
-import { addCommentToDocument, commentIdsAt, commentIdsInDoc, deleteCommentFromDoc } from '../editor/comments'
+import {
+  addCommentToDocument,
+  addCommentToRange,
+  commentIdsAt,
+  commentIdsInDoc,
+  commentTextCovering,
+  deleteCommentFromDoc,
+} from '../editor/comments'
 import { createExtensions } from '../editor/extensions'
 import {
   collectLayerExcerpts,
   highlightPluginKey,
+  highlightTargetAtSelection,
   removeLayerFromDoc,
   selectionCoveredBy,
   toggleHighlightLayer,
@@ -324,6 +332,13 @@ export function useManuscript() {
     return selectionCoveredBy(editor, activeLayerId)
   }, [activeLayerId, editor, selectionVersion])
 
+  const commentingHighlight = useMemo(() => {
+    if (!editor) return false
+    return (
+      highlightTargetAtSelection(editor.state.doc, editor.state.selection, layers, activeLayerId) != null
+    )
+  }, [activeLayerId, editor, layers, selectionVersion])
+
   const addLayer = useCallback(() => {
     const id = crypto.randomUUID()
     const layer: Layer = {
@@ -411,8 +426,15 @@ export function useManuscript() {
       if (excerpts.length > 0) {
         const cell = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim()
         const rows = [
-          ['Index', 'Layer', 'Excerpt'],
-          ...excerpts.map((excerpt, index) => [String(index + 1), cell(layer.name), cell(excerpt)]),
+          ['Index', 'Layer', 'Context before', 'Excerpt', 'Context after', 'Comment'],
+          ...excerpts.map((excerpt, index) => [
+            String(index + 1),
+            cell(layer.name),
+            cell(excerpt.contextBefore),
+            cell(excerpt.text),
+            cell(excerpt.contextAfter),
+            cell(commentTextCovering(editor.state.doc, excerpt.from, excerpt.to, commentsRef.current)),
+          ]),
         ]
         const tsv = rows.map((row) => row.join('\t')).join('\r\n')
         downloadExcelCsv(`${fileSlug(title)}-${fileSlug(layer.name)}-excerpts.csv`, tsv)
@@ -435,7 +457,14 @@ export function useManuscript() {
       createdAt: new Date().toISOString(),
       text: '',
     }
-    addCommentToDocument(editor, id)
+    const target = highlightTargetAtSelection(
+      editor.state.doc,
+      editor.state.selection,
+      layersRef.current,
+      activeLayerRef.current,
+    )
+    if (target) addCommentToRange(editor, id, target.from, target.to)
+    else addCommentToDocument(editor, id)
     setComments((prev) => [...prev, comment])
     setCommentsVisible(true)
     setActiveCommentId(id)
@@ -600,6 +629,7 @@ export function useManuscript() {
     format,
     dirty,
     selectionCovered,
+    commentingHighlight,
     addLayer,
     renameLayer,
     recolorLayer,

@@ -65,6 +65,7 @@ export default function App() {
             onHeading={manuscript.setHeading}
             onCenter={manuscript.toggleCenter}
             onIndent={manuscript.toggleIndent}
+            commentingHighlight={manuscript.commentingHighlight}
             onComment={manuscript.addComment}
             onToggleComments={() => manuscript.setCommentsVisible((visible) => !visible)}
           />
@@ -88,6 +89,7 @@ export default function App() {
               <CommentMargin
                 editor={editor}
                 comments={manuscript.comments}
+                layers={manuscript.layers}
                 visible={manuscript.commentsVisible}
                 activeId={manuscript.activeCommentId}
                 freshId={manuscript.freshCommentId}

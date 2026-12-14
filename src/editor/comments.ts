@@ -114,14 +114,42 @@ function selectionHasText(doc: PMNode, from: number, to: number): boolean {
   return hasText
 }
 
-export function addCommentToDocument(editor: Editor, commentId: string) {
-  const { from, to, empty } = editor.state.selection
-  if (empty || !selectionHasText(editor.state.doc, from, to)) {
-    editor.chain().focus().insertContent({ type: 'commentAnchor', attrs: { commentId } }).run()
-    return
-  }
+export function findCommentSpan(doc: PMNode, commentId: string): { from: number; to: number } | null {
+  let from = Number.POSITIVE_INFINITY
+  let to = -1
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'commentAnchor' && node.attrs.commentId === commentId) {
+      from = Math.min(from, pos)
+      to = Math.max(to, pos + node.nodeSize)
+    }
+    if (node.isText && readIds(node, 'commentRange', 'commentIds').includes(commentId)) {
+      from = Math.min(from, pos)
+      to = Math.max(to, pos + node.nodeSize)
+    }
+  })
+  if (to < 0) return null
+  return { from, to }
+}
+
+export function commentTextCovering(
+  doc: PMNode,
+  from: number,
+  to: number,
+  comments: { id: string; text: string }[],
+): string {
+  return comments
+    .filter((comment) => {
+      const span = findCommentSpan(doc, comment.id)
+      return Boolean(span && span.from >= from && span.to <= to)
+    })
+    .map((comment) => comment.text.trim())
+    .filter(Boolean)
+    .join(' | ')
+}
+
+export function addCommentToRange(editor: Editor, commentId: string, from: number, to: number) {
   const type = editor.state.schema.marks.commentRange
-  if (!type) return
+  if (!type || from >= to) return
   let tr = editor.state.tr
   editor.state.doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isText) return
@@ -135,6 +163,15 @@ export function addCommentToDocument(editor: Editor, commentId: string) {
   })
   if (tr.docChanged) editor.view.dispatch(tr)
   editor.commands.focus()
+}
+
+export function addCommentToDocument(editor: Editor, commentId: string) {
+  const { from, to, empty } = editor.state.selection
+  if (empty || !selectionHasText(editor.state.doc, from, to)) {
+    editor.chain().focus().insertContent({ type: 'commentAnchor', attrs: { commentId } }).run()
+    return
+  }
+  addCommentToRange(editor, commentId, from, to)
 }
 
 export function deleteCommentFromDoc(editor: Editor, commentId: string) {

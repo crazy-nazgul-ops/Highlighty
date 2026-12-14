@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import { findCommentAnchors } from '../editor/comments'
+import { findCommentAnchors, findCommentSpan } from '../editor/comments'
+import { excerptContaining, type LayerExcerpt } from '../editor/highlights'
+import { cssColor } from '../model/color'
 import { formatWhen } from '../model/document'
-import type { Comment } from '../model/types'
+import type { Comment, Layer } from '../model/types'
 
 type Props = {
   editor: Editor | null
   comments: Comment[]
+  layers: Layer[]
   visible: boolean
   activeId: string | null
   freshId: string | null
@@ -16,6 +19,14 @@ type Props = {
   onDelete: (id: string) => void
   onReveal: (id: string) => void
   onFreshHandled: () => void
+}
+
+type Passage = LayerExcerpt & { layer: Layer }
+
+function previewWords(text: string, maxWords: number): string {
+  const words = text.split(' ')
+  if (words.length <= maxWords) return text
+  return `${words.slice(0, maxWords).join(' ')}…`
 }
 
 function sameTops(left: Record<string, number>, right: Record<string, number>): boolean {
@@ -28,6 +39,7 @@ function sameTops(left: Record<string, number>, right: Record<string, number>): 
 export function CommentMargin({
   editor,
   comments,
+  layers,
   visible,
   activeId,
   freshId,
@@ -89,7 +101,19 @@ export function CommentMargin({
       window.removeEventListener('beforeprint', measure)
       scroll?.removeEventListener('scroll', measure)
     }
-  }, [comments, editor, revision, visible, activeId])
+  }, [comments, editor, layers, revision, visible, activeId])
+
+  const passages = useMemo(() => {
+    const next = new Map<string, Passage>()
+    if (!editor) return next
+    for (const comment of comments) {
+      const span = findCommentSpan(editor.state.doc, comment.id)
+      if (!span) continue
+      const passage = excerptContaining(editor.state.doc, span.from, span.to, layers)
+      if (passage) next.set(comment.id, passage)
+    }
+    return next
+  }, [comments, editor, layers, revision])
 
   const ordered = [...comments].sort((left, right) => (tops[left.id] ?? 0) - (tops[right.id] ?? 0))
 
@@ -100,6 +124,7 @@ export function CommentMargin({
             <CommentBubble
               key={comment.id}
               comment={comment}
+              passage={passages.get(comment.id) ?? null}
               top={tops[comment.id] ?? 0}
               active={comment.id === activeId}
               fresh={comment.id === freshId}
@@ -121,6 +146,7 @@ export function CommentMargin({
 
 function CommentBubble({
   comment,
+  passage,
   top,
   active,
   fresh,
@@ -132,6 +158,7 @@ function CommentBubble({
   bubbleRef,
 }: {
   comment: Comment
+  passage: Passage | null
   top: number
   active: boolean
   fresh: boolean
@@ -156,7 +183,7 @@ function CommentBubble({
     <div
       ref={bubbleRef}
       className={active ? 'bubble is-active' : 'bubble'}
-      style={{ top }}
+      style={{ top, borderLeftColor: passage?.layer.color }}
       data-bubble={comment.id}
       onMouseDown={(event) => {
         onActivate(comment.id)
@@ -179,10 +206,20 @@ function CommentBubble({
           Delete
         </button>
       </header>
+      {passage ? (
+        <p className="bubble-quote">
+          <span className="bubble-kicker">{passage.layer.name}</span>
+          {passage.contextBefore ? <span className="ctx">{passage.contextBefore} </span> : null}
+          <mark style={{ background: cssColor(passage.layer.color, passage.layer.opacity) }}>
+            {previewWords(passage.text, 40)}
+          </mark>
+          {passage.contextAfter ? <span className="ctx"> {passage.contextAfter}</span> : null}
+        </p>
+      ) : null}
       <textarea
         ref={areaRef}
         aria-label={`Comment by ${comment.author}`}
-        placeholder="Write a note..."
+        placeholder={passage ? 'Note on this highlight...' : 'Write a note...'}
         value={comment.text}
         onChange={(event) => onChange(comment.id, event.target.value)}
         onFocus={() => onActivate(comment.id)}

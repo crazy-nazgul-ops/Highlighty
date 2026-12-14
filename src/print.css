@@ -25,7 +25,7 @@
 
   .sheet {
     display: flex;
-    width: 980px;
+    width: 1010px;
     margin: 0;
     gap: 16px;
     box-shadow: none;
@@ -39,7 +39,7 @@
     box-shadow: none !important;
   }
 
-  .gutter { width: 270px; }
+  .gutter { width: 300px; }
 
   body.comments-hidden .gutter,
   body.comments-hidden .comment-anchor {

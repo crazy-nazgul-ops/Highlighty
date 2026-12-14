@@ -161,7 +161,33 @@ export function toggleHighlightLayer(
   return true
 }
 
-export function collectLayerExcerpts(doc: PMNode, layerId: string): string[] {
+export type LayerExcerpt = {
+  layerId: string
+  from: number
+  to: number
+  text: string
+  contextBefore: string
+  contextAfter: string
+}
+
+const CONTEXT_WORDS = 16
+
+function clipContext(raw: string, edge: 'before' | 'after'): string {
+  const clean = raw.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  const words = clean.split(' ')
+  if (words.length <= CONTEXT_WORDS) return clean
+  if (edge === 'before') return `…${words.slice(-CONTEXT_WORDS).join(' ')}`
+  return `${words.slice(0, CONTEXT_WORDS).join(' ')}…`
+}
+
+function surroundingContext(doc: PMNode, from: number, to: number): { contextBefore: string; contextAfter: string } {
+  const contextBefore = clipContext(doc.textBetween(Math.max(0, from - 600), from, '\n', '\n'), 'before')
+  const contextAfter = clipContext(doc.textBetween(to, Math.min(doc.content.size, to + 600), '\n', '\n'), 'after')
+  return { contextBefore, contextAfter }
+}
+
+export function collectLayerExcerpts(doc: PMNode, layerId: string): LayerExcerpt[] {
   const pieces: { from: number; to: number; text: string }[] = []
   doc.descendants((node, pos) => {
     if (!node.isText || !node.text) return
@@ -169,20 +195,31 @@ export function collectLayerExcerpts(doc: PMNode, layerId: string): string[] {
     pieces.push({ from: pos, to: pos + node.nodeSize, text: node.text })
   })
 
-  const excerpts: string[] = []
+  const excerpts: LayerExcerpt[] = []
   let current = ''
+  let currentFrom = -1
   let currentTo = -1
 
   const flush = () => {
     const text = current.replace(/\s+/g, ' ').trim()
-    if (text) excerpts.push(text)
+    if (text && currentFrom >= 0) {
+      excerpts.push({
+        layerId,
+        from: currentFrom,
+        to: currentTo,
+        text,
+        ...surroundingContext(doc, currentFrom, currentTo),
+      })
+    }
     current = ''
+    currentFrom = -1
     currentTo = -1
   }
 
   for (const piece of pieces) {
     if (currentTo < 0) {
       current = piece.text
+      currentFrom = piece.from
       currentTo = piece.to
       continue
     }
@@ -191,6 +228,7 @@ export function collectLayerExcerpts(doc: PMNode, layerId: string): string[] {
     if (crossesText) {
       flush()
       current = piece.text
+      currentFrom = piece.from
       currentTo = piece.to
       continue
     }
@@ -200,6 +238,58 @@ export function collectLayerExcerpts(doc: PMNode, layerId: string): string[] {
   }
   flush()
   return excerpts
+}
+
+function cursorTouchesExcerpt(doc: PMNode, excerpt: LayerExcerpt, pos: number): boolean {
+  if (pos > excerpt.from && pos < excerpt.to) return true
+  const clamped = Math.max(0, Math.min(pos, doc.content.size))
+  const $pos = doc.resolve(clamped)
+  const edge = pos === excerpt.from ? $pos.nodeAfter : pos === excerpt.to ? $pos.nodeBefore : null
+  return Boolean(edge?.isText && readIds(edge, 'highlightLayer', 'layerIds').includes(excerpt.layerId))
+}
+
+export function highlightTargetAtSelection(
+  doc: PMNode,
+  selection: { from: number; to: number; empty: boolean },
+  layers: Layer[],
+  activeLayerId: string | null,
+): LayerExcerpt | null {
+  const { from, to, empty } = selection
+  const ranked = [
+    ...layers.filter((layer) => layer.id === activeLayerId),
+    ...layers.filter((layer) => layer.id !== activeLayerId && layer.visible),
+    ...layers.filter((layer) => layer.id !== activeLayerId && !layer.visible),
+  ]
+  let best: LayerExcerpt | null = null
+  for (const layer of ranked) {
+    if (best?.layerId === activeLayerId && layer.id !== activeLayerId) break
+    for (const excerpt of collectLayerExcerpts(doc, layer.id)) {
+      const hit = empty
+        ? cursorTouchesExcerpt(doc, excerpt, from)
+        : from >= excerpt.from && to <= excerpt.to
+      if (!hit) continue
+      const size = excerpt.to - excerpt.from
+      if (!best || size < best.to - best.from) best = excerpt
+    }
+  }
+  return best
+}
+
+export function excerptContaining(
+  doc: PMNode,
+  from: number,
+  to: number,
+  layers: Layer[],
+): (LayerExcerpt & { layer: Layer }) | null {
+  if (from >= to) return null
+  let best: (LayerExcerpt & { layer: Layer }) | null = null
+  for (const layer of layers) {
+    for (const excerpt of collectLayerExcerpts(doc, layer.id)) {
+      if (from < excerpt.from || to > excerpt.to) continue
+      if (!best || excerpt.to - excerpt.from < best.to - best.from) best = { ...excerpt, layer }
+    }
+  }
+  return best
 }
 
 export function removeLayerFromDoc(editor: Editor, layerId: string) {

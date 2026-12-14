@@ -9,6 +9,7 @@ type Props = {
   onHeading: (level: 1 | 2 | 3) => void
   onCenter: () => void
   onIndent: () => void
+  commentingHighlight: boolean
   onComment: () => void
   onToggleComments: () => void
 }
@@ -22,6 +23,7 @@ export function FormatBar({
   onHeading,
   onCenter,
   onIndent,
+  commentingHighlight,
   onComment,
   onToggleComments,
 }: Props) {
@@ -51,8 +53,16 @@ export function FormatBar({
         </button>
       </div>
       <div className="format-group">
-        <button type="button" onClick={onComment}>
-          Comment
+        <button
+          type="button"
+          onClick={onComment}
+          title={
+            commentingHighlight
+              ? 'Comment this highlight. The note stays with the highlighted passage.'
+              : 'Comment the selection'
+          }
+        >
+          {commentingHighlight ? 'Comment highlight' : 'Comment'}
         </button>
         <button type="button" aria-pressed={commentsVisible} onClick={onToggleComments}>
           {commentsVisible ? 'Hide comments' : 'Show comments'}
